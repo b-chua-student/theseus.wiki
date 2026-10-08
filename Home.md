@@ -28,10 +28,13 @@ The frontend and backend of Theseus communicate using HTTP messages. HTTP messag
 
 <img width="1309" height="502" alt="image" src="https://github.com/user-attachments/assets/4b3891b0-8b9e-4695-8805-ca2d28732808" />
 
+### Tiptap Editor
+
+Tiptap is the framework used to create the document editor in the frontend. **Backend should only know it sends and receives raw HTML**.
 
 ### URL
 
-The URL is sent by the frontend and tells the backend where the HTTP request will go. For example, in `www.theseus.com/greet' the frontend is sending an HTTP request to our web app `www.theseus.com` to the path '/greet'.
+The URL is sent by the frontend and tells the backend where the HTTP request will go. For example, in `www.theseus.com/greet` the frontend is sending an HTTP request to our web app `www.theseus.com` to the path `/greet`.
 
 ### HTTP requests
 
@@ -81,16 +84,42 @@ When the frontend asks for or sends data, it will be in the JSON text format. Si
 
 ## [Flask](https://flask.palletsprojects.com/en/stable/)
 
-Flask is the framework that Theseus backend uses.
-
-The code block below receives an HTTP request (`www.example.com/greet') and Flask calls the function `greet()`.
+Flask is the framework that Theseus backend uses. It automatically handles HTTP requests for us: it runs a function based on URL path and stores its content as a dictionary. You can access the functionalities of flask by making a Flask() object.
 
 ```python
-#
+from flask import Flask
+
+app = Flask(import_name=__name__)
+```
+
+**`import_name` argument is required but not important. `__name__` is the standard argument.**
+
+```python
+from flask import Flask, request
+
+app = Flask(import_name=__name__)
+
+# Backend receives GET request "www.example.com/greet?name=Bernard"
 
 @app.get('/greet')
-def greet():
-    return jsonify(message="Hello World!"), 200
+def greet() -> tuple[str, int]:
+    query_string: dict = request.args # stores query string as a dictionary ({"name": "Bernard"})
+    name: str = query_string.get("name", "No User") # get value of the key, "name", return default value "No User" if empty
+
+    return jsonify(user_name = name), 200
+
+# Backend receives POST request "www.example.com/greet_uppercase" with JSON (name=john doe)
+
+@app.post('greet_uppercase')
+def greet_uppercase() -> tuple[str, int]:
+   raw_json: dict = request.get_json()
+   name: str = raw_json("name")
+   uppercased_name = name.upper() # converts "john doe" to "JOHN DOE"
+
+   return jsonify(name = uppercased_name), 200
+
+if __name__ == '__main__':
+   app.run(port=5000, debug=True)
 ```
 Important objects and functions to note:
 - `@app.get()` = a decorator function that **only accepts GET requests** and runs the function under it. Its input is the URL path, e.g. `/get_documents`.
@@ -101,8 +130,69 @@ Important objects and functions to note:
 - 'request.get_json()` = access the JSON data of a POST request as a Python dictionary.
 - `jsonify()` = flask function that turns key and value pairs to the JSON format.
 
-# ChromaDB
+## ChromaDB
+
+ChromaDB is a vector database that stores our text and its embeddings. **We will store the chunks of our document into ChromaDB**.
+
+### Client
+
+Backend developers can access the functionalities of ChromaDB by creating an object, also called a client.
+
+Types of clients:
+
+- In-memory Client = stores our data inside the program, data is lost when program is stopped. **We will use in-memory client for development**.
+- Persistent Client = stores our data inside files, data is saved even when program is stopped. **We will use in-memory client in depoloymnet**
+
+```python
+import chromadb
+
+client = chromadb.Client() # create an in-memory client, our data is stored in program only.
+
+client = chromadb.PersistentClient("database/") # create a persistent client, our data is saved in the database/ folder
+```
+
+### Collection
+
+A collection is a container for records.
+
+### Records
+
+A record is a stored item in a collection. It contains:
+
+- `document` = `list[str]` contains our chunks as string
+- `id` = `list[str]` stores the id of a chunk
+- 'embeddings' = `list[list]` stores the embeddings of a chunk. **Our chunks are automatically converted to embeddings by ChromaDB**.
+- 'metadata' = `list[dict]` additional data stored as dictionary
+
+```python
+import chromadb
+
+client = chromadb.PersistentClient('database/')
+
+collection = client.create_collection("Collection")
+
+collection.add(
+    ids=["chunk_1_ID", "chunk_2_ID", "chunk_3_ID"],
+    documents=["Chunk one text...", "Chunk 2 text...", "Chunk 3 text..."],
+    metadatas=[
+        {"key": "Chunk 1 value"},
+        {"key": "Chunk 2 value"},
+        {"key": "Chunk 3 value"}
+    ]
+)
 
 # Chunking strategy
+
+Our chunking strategy is using recursive chunking.
+
+## chonkie
+
+Chonkie is a library used for chunking. We can access the functionalities of chonkie by creating a chonkie RecursiveChunker object.
+
+```
+from chonkie import RecursiveChunker
+
+chunks = RecursiveChunker()
+```
 
 # Git and Dulwich
