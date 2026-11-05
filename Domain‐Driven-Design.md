@@ -3,7 +3,7 @@
 Code that does HTTP handling, business rules, and database calls is hard to test and hard to change. Layers separate *what the business means* from *how we deliver or store it*.
 ### Our Layers
 ```mermaid
-    block-beta
+block-beta
     columns 1
 	block:api["API Layer"]
 	    HTTP
