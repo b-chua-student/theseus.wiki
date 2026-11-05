@@ -33,11 +33,9 @@ block-beta
     infrastructure --> domain
 ```
 ### Layer Responsibilities
-**API layer** translates HTTP into service calls and back. It validates <em>shape</em> (is <code>title</code> a string of 1-256 chars?) and nothing else.</p>
-<ul>
-<li>Flask used </li>
-</ul>
-<pre><code class="language-python">@manuscript_bp.patch("/&#x3C;manuscript_id>/title")
+**API layer** translates HTTP into service calls and back. It validates <em>shape</em> (is <code>title</code> a string of 1-256 chars?) and nothing else.
+```python
+@manuscript_bp.patch("/<manuscript_id>/title"
 @login_required
 def rename_manuscript(project_id: str, manuscript_id: str):
     body = RenameManuscriptRequest.model_validate(request.get_json(silent=True) or {})
@@ -47,7 +45,7 @@ def rename_manuscript(project_id: str, manuscript_id: str):
         new_title=body.title,
     )
     return "", 204
-</code></pre>
+```
 <p><strong>Application layer (services)</strong> is one class per use case. It loads aggregates, calls domain methods, saves, and publishes events. It contains <strong>no business rules</strong> itself.</p>
 <pre><code class="language-python">class RenameManuscriptService:
     def __init__(self, repository: ManuscriptRepository) -> None:
