@@ -1,12 +1,12 @@
-## Layered Architecture
-### Why Layers Exist
+# Layered Architecture
+## Why Layers Exist
 Code that does HTTP handling, business rules, and database calls is hard to test and hard to change. Layers separate *what the business means* from *how we deliver or store it*.
 ### Our Layers
 <img width="695" height="814" alt="image" src="https://github.com/user-attachments/assets/2ae9d741-4533-46ef-adc4-7584ed0319f2" />
 
 A **layer** is a group of code with one job. Splitting code into layers keeps each part small, easy to test, and easy to change.
 
-### API layer
+## API layer
 
 **Job:** talk to the outside world over HTTP.
 
@@ -38,7 +38,7 @@ def rename_manuscript(project_id, manuscript_id):
     return "", 204
 ```
 
-### Application layer (services)
+## Application layer (services)
 
 **Job:** run one task (a "use case") from start to finish.
 
@@ -71,7 +71,7 @@ class RenameManuscriptService:
 
 Notice there is no `if title is too long` here. That rule lives in `ManuscriptTitle`.
 
-### Domain layer
+## Domain layer
 
 **Job:** hold the business rules. This is the heart of the app.
 
@@ -124,7 +124,7 @@ The other layers say what they need. This layer provides it. Examples: storing d
 
 Today you store manuscripts in memory. Later you can write `SqlManuscriptRepository`. The services and domain do not change at all.
 
-### Ports
+## Ports
 
 **Job:** describe what the application needs, without saying how it's done.
 
@@ -146,7 +146,7 @@ class ManuscriptRepository(ABC):
 
 **Analogy:** a wall socket. Your laptop only needs the socket shape. It doesn't care which power plant is behind it.
 
-### Composition root (`container.py`)
+## Composition root (`container.py`)
 
 **Job:** connect everything at startup.
 
