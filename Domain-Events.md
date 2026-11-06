@@ -56,3 +56,65 @@ ManuscriptSaved | SaveManuscript
 <h2>Life cycle</h2>
 <pre><code>Aggregate method → _events list → service pulls → EventPublisher → handlers
 </code></pre></body></html>
+
+<html><head></head><body><h1>Event Handling</h1>
+<h2>What is it?</h2>
+<p>A <strong>handler</strong> is code that reacts to an event. The <strong>event bus</strong> delivers events to handlers.</p>
+<p><strong>Analogy:</strong> A radio station (bus) broadcasts. Listeners (handlers) tune in to the channels they care about.</p>
+<h2>The bus</h2>
+<pre><code class="language-python">class InProcessEventBus(EventPublisher):
+    def subscribe(self, event_type, handler):
+        self._handlers[event_type].append(handler)
+
+    def publish(self, events):
+        for event in events:
+            for handler in self._handlers.get(type(event), []):
+                try:
+                    handler(event)
+                except Exception:
+                    logger.exception(...)
+</code></pre>
+<ul>
+<li><code>subscribe</code>: "call me when <code>X</code> happens."</li>
+<li><code>publish</code>: find handlers by event type and call each.</li>
+<li>One failing handler is logged and <strong>does not crash</strong> the others or the request.</li>
+</ul>
+<h2>Subscribing (wiring)</h2>
+<pre><code class="language-python"># assistant/module.py
+event_bus.subscribe(SourceAdded, on_source_added)
+event_bus.subscribe(SourceRemoved, on_source_removed)
+event_bus.subscribe(ManuscriptSaved, on_manuscript_saved)
+</code></pre>
+<h2>A handler is a callable class</h2>
+<pre><code class="language-python">class OnManuscriptSaved:
+    def __call__(self, event: ManuscriptSaved) -&gt; None:
+        indexed = self._repository.get_by_doc_ref_id(DocumentRefId(event.manuscript_id))
+        if indexed is None:
+            # first save → create a new IndexedDocument
+        else:
+            indexed.mark_stale()          # content changed → needs reindex
+            self._repository.save(indexed)
+        self._queue.enqueue_index(doc_ref_id)
+</code></pre>
+<h2>Handler behavior table</h2>
+
+Event | Handler | If new | If existing
+-- | -- | -- | --
+SourceAdded | OnSourceAdded | create, enqueue | mark stale if searchable, enqueue
+SourceRemoved | OnSourceRemoved | do nothing | mark stale (skip if INDEXING)
+ManuscriptSaved | OnManuscriptSaved | create, enqueue | mark stale, enqueue
+
+
+<h2>Good handler habits</h2>
+<ul>
+<li><strong>Idempotent:</strong> running twice shouldn't break anything (note the "already exists?" checks).</li>
+<li><strong>Small:</strong> translate the event into an action, nothing more.</li>
+<li><strong>Defensive:</strong> <code>OnSourceRemoved</code> skips documents currently <code>INDEXING</code> instead of crashing the state machine.</li>
+</ul>
+<h2>Limitations (good to know)</h2>
+<ul>
+<li><strong>Synchronous:</strong> the publisher waits for handlers to finish.</li>
+<li><strong>In memory:</strong> events are lost if the process dies.</li>
+<li><strong>Swallowed errors:</strong> failures are only logged, not retried.
+A real message broker (RabbitMQ, Kafka) would solve these later.</li>
+</ul></body></html>
