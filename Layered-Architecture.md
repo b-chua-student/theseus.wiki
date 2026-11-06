@@ -1,23 +1,36 @@
-# Layered Architecture
-## Why Layers Exist
+## Layered Architecture
+### Why Layers Exist
+
 Code that does HTTP handling, business rules, and database calls is hard to test and hard to change. Layers separate *what the business means* from *how we deliver or store it*.
 ### Our Layers
-<img width="695" height="814" alt="image" src="https://github.com/user-attachments/assets/2ae9d741-4533-46ef-adc4-7584ed0319f2" />
 
 A **layer** is a group of code with one job. Splitting code into layers keeps each part small, easy to test, and easy to change.
 
-## API layer
+<img width="695" height="814" alt="image" src="https://github.com/user-attachments/assets/2ae9d741-4533-46ef-adc4-7584ed0319f2" />
+
+### API layer
 
 **Job:** talk to the outside world over HTTP.
 
-When a user clicks "Rename manuscript", their browser sends an HTTP request. The API layer receives it and turns it into a normal Python function call. Then it turns the answer back into an HTTP response.
+When a user performs an action, the browser sends an HTTP request. The  API layer receives the request, validates its external data shape, calls the appropriate application use case, and converts the result into an HTTP response.
+```mermaid
+usecase-beta
+direction LR
+actor User("User")
+systemBoundary "API Layer"
+  RenameManuscript("Rename Manuscript")
+end
+User --HTTP Request--> RenameManuscript
+RenameManuscript --"HTTP Response (JSON, status code)"--> User
+
+```
 
 **What it does**
 
 - **Routes the request.** Each URL and method (like `PATCH /manuscripts/123/title`) maps to one function.
 - **Checks the user is logged in.** This is what `@login_required` does.
 - **Checks the shape of the data.** Is `title` a string? Is it 1 to 256 characters? Pydantic does this.
-- **Calls the service** with the checked data.
+- **Calls the service** and its function with the checked data.
 - **Builds the response.** It picks a status code (`204`, `404`, `400`) and the JSON to send back.
 
 **What it does not do**
@@ -26,8 +39,9 @@ When a user clicks "Rename manuscript", their browser sends an HTTP request. The
 
 **Shape vs. meaning**
 
-- Shape: "Is this a string?" (API layer)
-- Meaning: "Can a manuscript heading be blank?" (domain layer)
+| Shape                                                                                                                          | Meaning                                                                                                                                                       |     |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| Describes what information an object contains and how that information is structured. Example: "Is this a string?" (API layer) | Describe what an object is allowed to do, what conditions must hold, and what must never happen. Example: "Can a manuscript heading be blank?" (domain layer) |     |
 
 ```python
 @manuscript_bp.patch("/<manuscript_id>/title")
@@ -38,11 +52,24 @@ def rename_manuscript(project_id, manuscript_id):
     return "", 204
 ```
 
-## Application layer (services)
+### Application layer (services)
 
 **Job:** run one task (a "use case") from start to finish.
 
 Think of it as a checklist. It does not know the rules. It only knows the order of steps. Each use case gets its own class, like `RenameManuscriptService` or `AppendSectionService`.
+
+```mermaid
+usecase-beta
+direction LR
+systemBoundary "API Layer"
+  RenameManuscript("Rename Manuscript")
+end
+systemBoundary "Application Layer"
+  RenameManuscriptService("Rename Manuscript Service")
+end
+RenameManuscript --Data Transfer Object--> RenameManuscriptService
+RenameManuscriptService --Data Transfer Object--> RenameManuscript
+```
 
 **The usual steps**
 
@@ -54,15 +81,49 @@ Think of it as a checklist. It does not know the rules. It only knows the order 
 6. Publish events if something happened.
 7. Return a DTO or nothing.
 
+> A **dataclass** is a Python class designed primarily to store and group related data. It automatically generates common methods, such as __init__() and __repr__(), reducing repetitive code. Use dataclasses for simple data structures, DTOs, and configuration objects. Avoid them when a class requires complex behavior or business logic. 
+```python
+class Student:
+	def __init__(self, name: str, age: int):
+		self.name = name
+		self.age = age
+		
+student = Student(name="Alice", age=19)
+
+print(student.name) # Alice
+print(student.age) # 19
+```
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Student:
+	name: str
+	age: int
+
+student = Student(name="Alice", age=19)
+
+print(student.name) # Alice
+print(student.age) # 19
+```
+Instead of manually writing repetitive initialization and comparison methods, Python generates them for you.
+
 **A DTO** (Data Transfer Object) is a plain container of simple values. It carries data between layers.
+
+```python
+@dataclass
+class RenameManuscriptDTO:
+	id: str
+	new_title: str
+```
 
 **Important rule:** domain objects like `Manuscript` stay inside this layer and below. The API only gets DTOs or nothing.
 
 ```python
 class RenameManuscriptService:
-    def execute(self, manuscript_id: str, new_title: str) -> None:
-        valid_id = ManuscriptId.from_str(manuscript_id)
-        valid_title = ManuscriptTitle(new_title)
+    def execute(self, data: RenameManuscriptDTO) -> None:
+        valid_id = ManuscriptId.from_str(data.id)
+        valid_title = ManuscriptTitle(data.new_title)
         manuscript = self._repository.get_by_id(valid_id)
         if manuscript is not None:
             manuscript.rename(valid_title)
@@ -71,7 +132,7 @@ class RenameManuscriptService:
 
 Notice there is no `if title is too long` here. That rule lives in `ManuscriptTitle`.
 
-## Domain layer
+### Domain layer
 
 **Job:** hold the business rules. This is the heart of the app.
 
@@ -90,7 +151,7 @@ They make it impossible to hold a bad value. If you have a `ManuscriptTitle`, it
 
 ```python
 @dataclass
-class Heading:
+class ManuscriptTitle:
     value: str
 
     def __post_init__(self):
@@ -109,6 +170,19 @@ class Heading:
 
 The other layers say what they need. This layer provides it. Examples: storing data, hashing passwords, running a job queue.
 
+```mermaid
+usecase-beta
+systemBoundary "Service Layer" 
+	 service("Service")
+	 port("Port")
+end
+systemBoundary "Infrastructure Layer" 
+	 adapter("Adapter")
+end
+service --> port 
+adapter --> port
+```
+
 **What it does**
 
 - **Adapters** are the real classes that fit the port interfaces. `InMemoryManuscriptRepository` stores manuscripts in a list. `ArgonPasswordHasher` hashes passwords with Argon2.
@@ -124,11 +198,34 @@ The other layers say what they need. This layer provides it. Examples: storing d
 
 Today you store manuscripts in memory. Later you can write `SqlManuscriptRepository`. The services and domain do not change at all.
 
-## Ports
+### Ports
 
 **Job:** describe what the application needs, without saying how it's done.
 
 A port is an abstract class with method names and no real code. It's a contract.
+
+```mermaid
+flowchart TD
+    subgraph SERVICE["Service Layer"]
+        service["CreateManuscriptService"]
+        port(["ManuscriptRepository<br/>(Port)"])
+        service --> port
+    end
+
+    subgraph INFRA["Infrastructure Layer"]
+        in_memory["In-Memory Manuscript Repository<br/>(Adapter)"]
+        mongo["MongoDB Manuscript Repository<br/>(Adapter)"]
+    end
+
+    in_memory -.->|implements| port
+    mongo -.->|implements| port
+
+    ram[("RAM")]
+    mongod[("MongoDB")]
+
+    in_memory --> ram
+    mongo --> mongod
+```
 
 ```python
 class ManuscriptRepository(ABC):
@@ -146,7 +243,7 @@ class ManuscriptRepository(ABC):
 
 **Analogy:** a wall socket. Your laptop only needs the socket shape. It doesn't care which power plant is behind it.
 
-## Composition root (`container.py`)
+### Composition root (`container.py`)
 
 **Job:** connect everything at startup.
 
@@ -181,14 +278,14 @@ If you ever see the domain importing Flask or a repository implementation, a rul
 
 ## Quick summary
 
-| Layer | One-line job | Knows about |
-| --- | --- | --- |
-| API | Translate HTTP to calls and back | Services |
-| Application | Run the steps of one task | Domain, ports |
-| Domain | Decide what's allowed | Only itself |
-| Infrastructure | Do the real technical work | Ports, domain |
-| Ports | Say what's needed | Domain terms |
-| Container | Plug it all together | Everything |
+| Layer          | One-line job                     | Knows about   |
+| -------------- | -------------------------------- | ------------- |
+| API            | Translate HTTP to calls and back | Services      |
+| Application    | Run the steps of one task        | Domain, ports |
+| Domain         | Decide what's allowed            | Only itself   |
+| Infrastructure | Do the real technical work       | Ports, domain |
+| Ports          | Say what's needed                | Domain terms  |
+| Container      | Plug it all together             | Everything    |
 
 ## Domain-Driven Design in Real Life.
 
